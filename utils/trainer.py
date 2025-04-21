@@ -31,7 +31,7 @@ class Trainer:
         self.epoch = 0
         if config['mode'] == 'train':
             self.writer = SummaryWriter(log_dir=os.path.join('expts', config['expt'], config['log_dir']))
-        
+
     def training_step(self, batch):
         fns, data, labels = batch
         original, recons = data
@@ -58,14 +58,14 @@ class Trainer:
 
         self.step += 1
         loss = self.criterion(pred, labels)
-        
+
         # Know issue: After the model converges for several epochs, there may be NaN in the output.
         # Stop the training phase here to ensure the parameters are not ruined.
         if torch.isnan(loss).any():
             print('Detect Nan in training. Stop.')
             exit(0)
         return loss
-    
+
     def validation_step(self, batch):
         fns, data, labels = batch
         original, recons = data
@@ -105,7 +105,7 @@ class Trainer:
                     results['pred'][fn].append(pred[idx].cpu().tolist())
                     results['proba'][fn].append(log_probs[idx, 1].cpu().item())
         return results
-        
+
     def validation_video(self, stop_count=-1):
         video_validation = {}
         frame_gts = []
@@ -134,7 +134,7 @@ class Trainer:
             value = metric(gts, probas)
             video_validation['metrics'][name] = value
         return video_validation
-    
+
     def train(self):
         train_loss = 0
         display_loss = 0
@@ -182,7 +182,7 @@ class Trainer:
         self.save_model(str(epoch + 1))
         self.save_model('latest')
 
-    
+
     def save_model(self, tag='latest'):
         os.makedirs(os.path.join('expts', self.config['expt'], 'checkpoints'), exist_ok=True)
         model_state_dict = self.model.state_dict()
@@ -197,7 +197,7 @@ class Trainer:
             'step': self.step,
         }
         torch.save(state_dict, os.path.join('expts', self.config['expt'], 'checkpoints', f'current_model_{tag}.pth'))
-        
+
     def load_model(self, path, strict=True):
         state_dict = torch.load(path)
         self.model.load_state_dict(state_dict['model_state_dict'], strict=strict)
@@ -231,7 +231,7 @@ class ValTrainer:
             self.writer = SummaryWriter(log_dir=os.path.join('expts', config['expt'], config['log_dir']))
         self.reals_probs = []
         self.reals_judge = True
-        
+
     def training_step(self, batch):
         fns, data, labels = batch
         original, recons = data
@@ -257,9 +257,9 @@ class ValTrainer:
         self.step += 1
         loss = self.criterion(pred, labels)
         return loss
-    
+
     def validation_step(self, batch):
-        fns, data, labels = batch
+        file_names, data, labels = batch
         original, recons = data
         original, recons = original.float().to(self.device), recons.float().to(self.device)
         B, L, C, H, W = original.shape
@@ -273,8 +273,8 @@ class ValTrainer:
             if self.cache_mm:
                 visual_representations = []
                 textual_representations = []
-                for fn in fns:
-                    *_, dname, label, frame_id = fn.rsplit('/')
+                for file_name in file_names:
+                    *_, dname, label, frame_id = file_name.rsplit('/')
                     prefix, index = frame_id.rsplit('__', maxsplit=1)
                     cached_index = get_nearest_mm_index(self.cached_mm_representations_index[dname][label][prefix], int(index) + i)
                     visual_representations.append(self.cached_mm_representations[dname][label][f'{prefix}_{cached_index}.jpg']['visual'])
@@ -288,16 +288,16 @@ class ValTrainer:
             else:
                 pred = self.model(video_clip)
             log_probs = F.softmax(pred, dim=-1)
-            for idx, fn in enumerate(fns):
-                if fn not in results['gt']:
-                    results['gt'][fn] = labels[idx].item()
-                    results['pred'][fn] = [pred[idx].cpu().tolist()]
-                    results['proba'][fn] = [log_probs[idx, 1].cpu().item()]
+            for idx, file_name in enumerate(file_names):
+                if file_name not in results['gt']:
+                    results['gt'][file_name] = labels[idx].item()
+                    results['pred'][file_name] = [pred[idx].cpu().tolist()]
+                    results['proba'][file_name] = [log_probs[idx, 1].cpu().item()]
                 else:
-                    results['pred'][fn].append(pred[idx].cpu().tolist())
-                    results['proba'][fn].append(log_probs[idx, 1].cpu().item())
+                    results['pred'][file_name].append(pred[idx].cpu().tolist())
+                    results['proba'][file_name].append(log_probs[idx, 1].cpu().item())
         return results
-        
+
     def validation_video(self, stop_count=-1):
         video_validation = {}
         frame_gts = []
@@ -305,7 +305,6 @@ class ValTrainer:
         preds = []
         probas = []
         count = 0
-        has_real = False
         self.model.to(self.device)
         for batch in tqdm(self.val_dataloader, desc='Validation'):
             results = self.validation_step(batch)
@@ -327,7 +326,7 @@ class ValTrainer:
             value = metric(gts, probas)
             video_validation['metrics'][name] = value
         return video_validation
-    
+
     def nonover_validation_video(self, stop_count=-1, dataset_name=''):
         video_validation = {}
         frame_gts = []
@@ -343,25 +342,25 @@ class ValTrainer:
             f.write('fn,gt,preds\n')
 
         for batch in tqdm(self.val_dataloader, desc='Validation'):
-            fns = batch[0]
+            file_names = batch[0]
             skip_val = False
-            if len(self.reals_probs) != 0: 
-                for fn in fns:
-                    if '0_real' in fn:
+            if len(self.reals_probs) != 0:
+                for file_name in file_names:
+                    if '0_real' in file_name:
                         skip_val = True
             if skip_val:
                 continue
             results = self.validation_step(batch)
             with open(os.path.join('expts', self.config['expt'], 'csv', f'test_{dataset_name}.csv'), 'a') as f:
 
-                for idx, fn in enumerate(results['gt']):
-                    gts.append(results['gt'][fn])
-                    frame_gts.extend([results['gt'][fn]] * len(results['pred'][fn]))
-                    preds.extend(results['pred'][fn])
-                    probas.append(sum(results['proba'][fn]) / len(results['proba'][fn]))
-                    if '0_real' in fn:
-                        real_probs.append(sum(results['proba'][fn]) / len(results['proba'][fn]))
-                    f.write(f'{fn},{results["gt"][fn]},{sum(results["proba"][fn]) / len(results["proba"][fn])}\n')
+                for idx, file_name in enumerate(results['gt']):
+                    gts.append(results['gt'][file_name])
+                    frame_gts.extend([results['gt'][file_name]] * len(results['pred'][file_name]))
+                    preds.extend(results['pred'][file_name])
+                    probas.append(sum(results['proba'][file_name]) / len(results['proba'][file_name]))
+                    if '0_real' in file_name:
+                        real_probs.append(sum(results['proba'][file_name]) / len(results['proba'][file_name]))
+                    f.write(f'{file_name},{results["gt"][file_name]},{sum(results["proba"][file_name]) / len(results["proba"][file_name])}\n')
             count += 1
             if stop_count != -1:
                 if count >= stop_count:
@@ -426,7 +425,7 @@ class ValTrainer:
                 self.save_model(str(epoch + 1))
                 self.save_model('latest')
 
-    
+
     def save_model(self, tag='latest'):
         os.makedirs(os.path.join('expts', self.config['expt'], 'checkpoints'), exist_ok=True)
         model_state_dict = self.model.state_dict()
@@ -441,7 +440,7 @@ class ValTrainer:
             'step': self.step,
         }
         torch.save(state_dict, os.path.join('expts', self.config['expt'], 'checkpoints', f'current_model_{tag}.pth'))
-        
+
     def load_model(self, path, strict=True):
         state_dict = torch.load(path)
         self.model.load_state_dict(state_dict['model_state_dict'], strict=strict)

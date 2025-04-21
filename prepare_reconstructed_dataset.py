@@ -32,8 +32,8 @@ def denormalize_batch_t(img_t, mean, std):
     for t in range(img_t.shape[1]):
         img_denorm[:, t, :, :] = (img_t[:, t, :, :].clone() * std[t]) + mean[t]
     return img_denorm
-   
-   
+
+
 if __name__ == '__main__':
     args = parse_args()
     cls_folders = list(filter(lambda p: os.path.isdir(os.path.join(args.data_root, p)), sorted(os.listdir(args.data_root))))
@@ -64,16 +64,16 @@ if __name__ == '__main__':
             vc.release()
         os.makedirs(os.path.join(args.output, cls_folder, 'recons'), exist_ok=True)
         for image_fn in tqdm(sorted(os.listdir(os.path.join(args.output, cls_folder, 'original'))), desc='Reconstruction'):
-            img = Image.open(os.path.join(args.output, cls_folder, 'original', image_fn)).convert('RGB')
-            img = recons_transform(img).unsqueeze(0)
-            with torch.no_grad():
-                img = img.to(args.device)
-                recons, _, _ = model(img)
-                if recons.shape != img.shape:
-                    recons = F.interpolate(recons, (img.shape[-2], img.shape[-1]), mode='nearest')
-                denorm_recons = denormalize_batch_t(recons, mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])
-                denorm_recons = rearrange(denorm_recons.squeeze(0).cpu().numpy(), 'c h w -> h w c')
-                recons_img = np.uint8(denorm_recons * 255.)
-                Image.fromarray(recons_img).save(os.path.join(args.output, cls_folder, 'recons', image_fn))
+            with Image.open(os.path.join(args.output, cls_folder, 'original', image_fn)).convert('RGB') as img:
+                img = recons_transform(img).unsqueeze(0)
+                with torch.no_grad():
+                    img = img.to(args.device)
+                    recons, _, _ = model(img)
+                    if recons.shape != img.shape:
+                        recons = F.interpolate(recons, (img.shape[-2], img.shape[-1]), mode='nearest')
+                    denorm_recons = denormalize_batch_t(recons, mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])
+                    denorm_recons = rearrange(denorm_recons.squeeze(0).cpu().numpy(), 'c h w -> h w c')
+                    recons_img = np.uint8(denorm_recons * 255.)
+                    Image.fromarray(recons_img).save(os.path.join(args.output, cls_folder, 'recons', image_fn))
         print(f'Finished {idx}/{len(cls_folders)}')
     print(f'Finished. Results saved at {args.output}')

@@ -11,7 +11,7 @@ from options.base_options import BaseOption
 
 from llava.constants import IMAGE_TOKEN_INDEX, DEFAULT_IMAGE_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IM_END_TOKEN
 from llava.mm_utils import process_images, tokenizer_image_token, get_model_name_from_path, get_anyres_image_grid_shape
-    
+
 
 def parse_args(opt):
     parser = opt.parser
@@ -40,14 +40,15 @@ def sample_by_interval(frame_count, interval=200):
         sampled_index.append(count)
         count += interval
     return sampled_index
-    
- 
+
+
 if __name__ == '__main__':
     opt = BaseOption()
     config = parse_args(opt).__dict__
     output_dir = config['output_dir']
     output_fn = config['output_fn']
-    config['lmm_ckpt'] = 'sparklexfantasy/llava-1.5-7b-rfrd'
+    # config['lmm_ckpt'] = 'sparklexfantasy/llava-1.5-7b-rfrd'
+    config['lmm_ckpt'] = 'sparklexfantasy/llava-7b-1.5-rfrd'
     config['load_4bit'] = False
     model = MMEncoder(config)
     visual_model = model.model.get_vision_tower().vision_tower
