@@ -1,6 +1,6 @@
 torch==2.2.1
 torchvision==0.17.1
-transformers==4.37.2
+transformers==4.53.0
 tokenizers==0.15.1
 sentencepiece==0.1.99
 shortuuid==1.0.13
